@@ -218,13 +218,13 @@ namespace Albatross.Config {
 		public bool IsSystemPath { get; }
 
 		/// <summary>The resolved data directory: the <c>dataRoot</c> override, or <c>{OS base}/{subFolders}/data</c>.</summary>
-		public string DataRoot { get; }
+		public string DataRoot { get; protected set; }
 
 		/// <summary>The resolved configuration directory: the <c>configRoot</c> override, or <c>{OS base}/{subFolders}/config</c>.</summary>
-		public string ConfigRoot { get; }
+		public string ConfigRoot { get; protected set; }
 
 		/// <summary>The resolved log directory: the <c>logRoot</c> override, or <c>{OS base}/{subFolders}/log</c>.</summary>
-		public string LogRoot { get; }
+		public string LogRoot { get; protected set; }
 
 		private void EnsureDirectory(string path) {
 			try {
