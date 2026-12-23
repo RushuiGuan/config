@@ -43,15 +43,17 @@ namespace Albatross.Config {
 		/// <summary>
 		/// Returns the OS-standard root for per-user application state:
 		/// <c>%LOCALAPPDATA%</c> on Windows and the user's application-data folder (e.g. <c>~/.config</c>) on macOS/Linux.
+		/// The folder may not exist yet, as on a new account; creating it is left to <c>Init</c>.
 		/// </summary>
 		public static string GetUserRootPath() {
+			// GetFolderPath returns an empty string for a folder that does not exist unless told not to check
 			if (System.OperatingSystem.IsWindows()) {
 				// windows: ~\AppData\Local
-				return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+				return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 			} else {
 				// linux: ~/.config
 				// mac: ~/Library/Application Support
-				return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+				return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 			}
 		}
 

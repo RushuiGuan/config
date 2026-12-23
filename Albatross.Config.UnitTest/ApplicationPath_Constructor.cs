@@ -46,6 +46,20 @@ namespace Albatross.Config.UnitTest {
 		}
 
 		[Fact]
+		public void UserRoot_ThatDoesNotExistYet_IsStillReturned() {
+			// on Windows the user root is LocalApplicationData, which every profile has
+			Assert.SkipWhen(OperatingSystem.IsWindows(), "The Linux and macOS user root comes from XDG_CONFIG_HOME or HOME");
+			var missing = Path.Combine(Path.GetTempPath(), $"albatross-config-{Guid.NewGuid():N}", ".config");
+			var original = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+			try {
+				Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", missing);
+				Assert.Equal(missing, ApplicationPath.GetUserRootPath());
+			} finally {
+				Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", original);
+			}
+		}
+
+		[Fact]
 		public void NoOverrides_SystemPath_DefaultsUnderSystemRoot() {
 			var path = new ApplicationPath(true, subFolders, sectionKey, null, []);
 			var root = ApplicationPath.GetSystemRootPath();
