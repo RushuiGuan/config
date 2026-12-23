@@ -1,5 +1,21 @@
 # Release Notes
 
+## Version 8.0.4
+
+### Changes
+* `ApplicationPath.DataRoot`, `ConfigRoot`, and `LogRoot` now have a `protected` setter, allowing derived types to replace a resolved root. Set them before calling `Init()`, which creates whichever directories the properties hold at that point.
+
+## Version 8.0.3
+
+### Bug Fixes
+* `ApplicationPath.GetUserRootPath()` now returns the user root path even when the folder does not exist yet. Previously it returned an empty string, so on a Linux or macOS account without the folder (e.g. `~/.config`) the default user-mode roots became relative paths. `Init()` creates the missing folder.
+
+## Version 8.0.2
+
+### Changes
+* Reworded the `ConfigurationException` messages to name the class and property, or the key, more clearly. Code that matches on the message text needs to be updated.
+* Added a `ConfigurationException(string key, string msg)` constructor for reporting an invalid value by its configuration key.
+
 ## Version 8.0.1
 
 ### Changes
