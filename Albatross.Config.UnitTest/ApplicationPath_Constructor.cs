@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System;
 using System.IO;
 using Xunit;
@@ -26,14 +27,54 @@ namespace Albatross.Config.UnitTest {
 		}
 
 		[Theory]
-		[InlineData(null, true)]    // userMode absent -> system path is the default
-		[InlineData("true", false)] // userMode=true -> user path
-		[InlineData("false", true)] // userMode=false -> system path
-		public void UserMode_TogglesSystemPath(string? userMode, bool expectedSystemPath) {
+		[InlineData(null, true)] // no file -> system path is the default
+		[InlineData("""{ "userMode": true }""", false)]
+		[InlineData("""{ "userMode": false }""", true)]
+		[InlineData("""{ }""", true)]
+		[InlineData("not json", true)]
+		public void InstallFile_DecidesSystemPath(string? content, bool expectedSystemPath) {
+			var file = Path.Join(AppContext.BaseDirectory, ApplicationPath.InstallFileName);
+			try {
+				if (content != null) {
+					File.WriteAllText(file, content);
+				}
+				var path = new ApplicationPath(subFolders, sectionKey, null, []);
+				Assert.Equal(expectedSystemPath, path.IsSystemPath);
+			} finally {
+				File.Delete(file);
+			}
+		}
+
+		[Fact]
+		public void UserMode_InEnvironmentOrCommandLine_Ignored() {
+			try {
+				Environment.SetEnvironmentVariable($"{sectionKey}__userMode", "true");
+				var path = new ApplicationPath(subFolders, sectionKey, null, [$"--{sectionKey}:userMode=true"]);
+				Assert.True(path.IsSystemPath);
+			} finally {
+				Environment.SetEnvironmentVariable($"{sectionKey}__userMode", null);
+			}
+		}
+
+		[Fact]
+		public void ObsoleteUseSystemPath_IgnoresSetting() {
+			var configuration = new ConfigurationBuilder().AddCommandLine([$"--{sectionKey}:userMode=true"]).Build();
+#pragma warning disable CS0618 // the obsolete overload is what is being tested
+			Assert.True(ApplicationPath.UseSystemPath(configuration, sectionKey));
+#pragma warning restore CS0618
+		}
+
+		[Fact]
+		public void InstallFile_ExplicitSystemPath_Ignored() {
 			ClearEnvOverrides();
-			string[] args = userMode is null ? [] : [$"--{sectionKey}:userMode={userMode}"];
-			var path = new ApplicationPath(subFolders, sectionKey, null, args);
-			Assert.Equal(expectedSystemPath, path.IsSystemPath);
+			var file = Path.Join(AppContext.BaseDirectory, ApplicationPath.InstallFileName);
+			try {
+				File.WriteAllText(file, """{ "userMode": true }""");
+				var path = new ApplicationPath(true, subFolders, sectionKey, null, []);
+				Assert.True(path.IsSystemPath);
+			} finally {
+				File.Delete(file);
+			}
 		}
 
 		[Fact]
@@ -210,22 +251,6 @@ namespace Albatross.Config.UnitTest {
 			var path = new ApplicationPath(false, subFolders, sectionKey, subSectionKey, [$"--{sectionKey}:dataRoot={overridePath}"]);
 			var root = ApplicationPath.GetUserRootPath();
 			Assert.Equal(Path.Join(root, "mycompany", "myapp", "data"), path.DataRoot);
-		}
-
-		[Fact]
-		public void SubSection_UserMode_ReadFromSectionNotSubSection() {
-			ClearEnvOverrides();
-			// userMode is always read from {sectionKey}:userMode, regardless of the sub-section used for path overrides.
-			var path = new ApplicationPath(subFolders, sectionKey, subSectionKey, [$"--{sectionKey}:userMode=true"]);
-			Assert.False(path.IsSystemPath);
-		}
-
-		[Fact]
-		public void SubSection_UserModeUnderSubSection_Ignored() {
-			ClearEnvOverrides();
-			// userMode placed under the sub-section is not honored; the default (system path) remains in effect.
-			var path = new ApplicationPath(subFolders, sectionKey, subSectionKey, [$"--{sectionKey}:{subSectionKey}:userMode=true"]);
-			Assert.True(path.IsSystemPath);
 		}
 	}
 }

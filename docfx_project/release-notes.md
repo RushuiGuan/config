@@ -1,5 +1,13 @@
 # Release Notes
 
+## Version 8.0.5
+
+### Changes
+* `ApplicationPath` no longer reads the `{sectionKey}:userMode` setting from the environment or the command line. The mode comes only from `install.json` beside the binaries, e.g. `{ "userMode": true }`, and is system mode without it. **An application that relies on the setting moves to the machine-wide folders without an error**, so write the file before upgrading. See [Application Path](articles/application-path.md).
+* The `configRoot`, `dataRoot` and `logRoot` overrides are unchanged, and so are the constructors that take `useSystemPath`.
+* Added `ApplicationPath.UseSystemPath()`. `UseSystemPath(configuration, sectionKey)` is obsolete: it ignores its parameters and returns the same value.
+* Added `ApplicationPath.GetInstalledUserMode(directory)` and the `ApplicationPath.InstallFileName` constant.
+
 ## Version 8.0.4
 
 ### Changes

@@ -80,6 +80,28 @@ var paths = new ApplicationPath(configuration, true, ["mycompany", "myapp"], "my
 
 ---
 
+## System or User Mode
+
+The constructors without a `useSystemPath` parameter take the mode from `install.json` beside the binaries (`AppContext.BaseDirectory`), written when the application is installed:
+
+```json
+{ "userMode": true }
+```
+
+It applies to every program in that folder, whoever starts it and from whichever directory. The mode cannot be set in the environment or on the command line.
+
+An application needs no `install.json` to run. **System mode is the default** when the file is missing, cannot be read, or has no `true` or `false` value for `userMode`; no error is raised.
+
+To run a development build in user mode, add an `install.json` to the project, copy it to the build output, and keep it out of the published application:
+
+```xml
+<None Update="install.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+```
+
+The constructors that take `useSystemPath` use the value passed in and do not read the file.
+
+---
+
 ## Initializing the Directories
 
 Constructing an `ApplicationPath` only resolves the path strings — it does not create the directories. Call `Init()` once at startup to ensure all three directories exist before the application tries to use them:

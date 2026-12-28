@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using System;
 using System.IO;
+using System.Text.Json;
 
 namespace Albatross.Config {
 	/// <summary>
@@ -15,7 +16,7 @@ namespace Albatross.Config {
 	/// <see cref="IsSystemPath"/>:
 	/// <list type="bullet">
 	///   <item><description>System mode — machine-wide state (<c>C:\ProgramData</c>, <c>/var/lib</c>, <c>/Library/Application Support</c>); the default, and typically requires elevated permissions to write.</description></item>
-	///   <item><description>User mode — per-user state (<c>%LOCALAPPDATA%</c>, <c>~/.config</c>); opted into via <c>{sectionKey}:userMode</c>.</description></item>
+	///   <item><description>User mode — per-user state (<c>%LOCALAPPDATA%</c>, <c>~/.config</c>); opted into via <c>install.json</c> beside the binaries.</description></item>
 	/// </list>
 	/// Any individual root can be overridden per application through the <c>configRoot</c>, <c>dataRoot</c>, and
 	/// <c>logRoot</c> configuration keys (see the constructors). For the enterprise pattern where configuration
@@ -71,12 +72,44 @@ namespace Albatross.Config {
 		}
 
 		/// <summary>
-		/// Determines whether paths should be rooted under the system-wide data directory by reading the
-		/// <c>{sectionKey}:userMode</c> setting. System path is the default: when <c>userMode</c> is absent
-		/// or <c>false</c>, this returns <c>true</c>; set <c>userMode</c> to <c>true</c> to opt into user paths.
+		/// The file beside the binaries that records how the application was installed, e.g. <c>{ "userMode": true }</c>.
 		/// </summary>
-		public static bool UseSystemPath(IConfiguration configuration, string sectionKey)
-			=> !configuration.GetValue<bool>($"{sectionKey}:userMode");
+		public const string InstallFileName = "install.json";
+
+		/// <summary>
+		/// Reads <c>userMode</c> from the <see cref="InstallFileName"/> in <paramref name="directory"/>. Returns <c>null</c>
+		/// when the file is missing, cannot be read, or has no <c>true</c> or <c>false</c> value for <c>userMode</c>.
+		/// </summary>
+		public static bool? GetInstalledUserMode(string directory) {
+			var path = Path.Join(directory, InstallFileName);
+			if (!File.Exists(path)) {
+				return null;
+			}
+			try {
+				using var document = JsonDocument.Parse(File.ReadAllText(path));
+				if (document.RootElement.ValueKind == JsonValueKind.Object
+					&& document.RootElement.TryGetProperty("userMode", out var value)
+					&& value.ValueKind is (JsonValueKind.True or JsonValueKind.False)) {
+					return value.GetBoolean();
+				}
+				return null;
+			} catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) {
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// Determines whether paths should be rooted under the system-wide data directory, from the <c>userMode</c> in the
+		/// <see cref="InstallFileName"/> beside the binaries. System path is the default when the file gives no value.
+		/// </summary>
+		public static bool UseSystemPath() => GetInstalledUserMode(AppContext.BaseDirectory) != true;
+
+		/// <summary>
+		/// Returns <see cref="UseSystemPath()"/>; the parameters are ignored. Kept so that an assembly compiled against
+		/// an earlier version still runs.
+		/// </summary>
+		[Obsolete("The mode is read from install.json beside the binaries. Use UseSystemPath() instead.")]
+		public static bool UseSystemPath(IConfiguration configuration, string sectionKey) => UseSystemPath();
 
 		/// <summary>
 		/// Reads a configuration value for one of the path overrides (<c>configRoot</c>, <c>dataRoot</c>, <c>logRoot</c>).
@@ -84,8 +117,7 @@ namespace Albatross.Config {
 		/// (<c>{sectionKey}:{subSectionKey}:{name}</c>); otherwise it is read directly from <c>{sectionKey}:{name}</c>.
 		/// </summary>
 		/// <param name="subSectionKey">
-		/// An optional nested section under <paramref name="sectionKey"/> that groups the path overrides. This nesting applies
-		/// only to the folder overrides — <c>userMode</c> is always read from <c>{sectionKey}:userMode</c>.
+		/// An optional nested section under <paramref name="sectionKey"/> that groups the path overrides.
 		/// </param>
 		public static string? GetConfigValue(IConfiguration configuration, string sectionKey, string? subSectionKey, string name) {
 			string path;
@@ -130,7 +162,7 @@ namespace Albatross.Config {
 		/// <param name="subSectionKey">
 		/// An optional nested section under <paramref name="sectionKey"/> that groups the path overrides (e.g. <c>"myapp"</c> with
 		/// <c>"paths"</c> maps to <c>myapp:paths:dataRoot</c>). When <c>null</c> or empty, overrides are read directly under
-		/// <paramref name="sectionKey"/>. This nesting applies only to the folder overrides; it does not affect <c>userMode</c>.
+		/// <paramref name="sectionKey"/>.
 		/// </param>
 		/// <param name="commandlineArgs">The command-line arguments passed to the application (i.e. <c>args</c> from <c>Main</c>).</param>
 		public ApplicationPath(bool useSystemPath, string[] subFolders, string sectionKey, string? subSectionKey, string[] commandlineArgs)
@@ -173,41 +205,41 @@ namespace Albatross.Config {
 
 		/// <summary>
 		/// Creates an <see cref="ApplicationPath"/> from an existing <paramref name="configuration"/>, deriving the
-		/// system-vs-user path mode from the <c>{sectionKey}:userMode</c> setting via <see cref="UseSystemPath"/>.
+		/// system-vs-user path mode via <see cref="UseSystemPath()"/>.
 		/// </summary>
 		/// <param name="subFolders">
 		/// Sub-folder segments appended to the OS base directory to form the default root (e.g. <c>["mycompany", "myapp"]</c>).
 		/// Each of <c>data</c>, <c>config</c>, and <c>log</c> is then appended as the final segment.
 		/// </param>
 		/// <param name="sectionKey">
-		/// The configuration section key used to look up <c>userMode</c> and the path overrides
+		/// The configuration section key used to look up the path overrides
 		/// (<c>dataRoot</c>, <c>configRoot</c>, <c>logRoot</c>).
 		/// </param>
 		/// <param name="subSectionKey">
 		/// An optional nested section under <paramref name="sectionKey"/> that groups the path overrides (e.g. <c>"myapp"</c> with
 		/// <c>"paths"</c> maps to <c>myapp:paths:dataRoot</c>). When <c>null</c> or empty, overrides are read directly under
-		/// <paramref name="sectionKey"/>. This nesting applies only to the folder overrides; <c>userMode</c> is always read from <c>{sectionKey}:userMode</c>.
+		/// <paramref name="sectionKey"/>.
 		/// </param>
 		public ApplicationPath(IConfiguration configuration, string[] subFolders, string sectionKey, string? subSectionKey)
-			: this(configuration, UseSystemPath(configuration, sectionKey), subFolders, sectionKey, subSectionKey) {
+			: this(configuration, UseSystemPath(), subFolders, sectionKey, subSectionKey) {
 		}
 
 		/// <summary>
 		/// Creates an <see cref="ApplicationPath"/> by building configuration from environment variables and
-		/// command-line arguments, then deriving the system-vs-user path mode from the <c>{sectionKey}:userMode</c> setting.
+		/// command-line arguments, then deriving the system-vs-user path mode via <see cref="UseSystemPath()"/>.
 		/// </summary>
 		/// <param name="subFolders">
 		/// Sub-folder segments appended to the OS base directory to form the default root (e.g. <c>["mycompany", "myapp"]</c>).
 		/// Each of <c>data</c>, <c>config</c>, and <c>log</c> is then appended as the final segment.
 		/// </param>
 		/// <param name="sectionKey">
-		/// The configuration section key used to look up <c>userMode</c> and the path overrides
+		/// The configuration section key used to look up the path overrides
 		/// (<c>dataRoot</c>, <c>configRoot</c>, <c>logRoot</c>).
 		/// </param>
 		/// <param name="subSectionKey">
 		/// An optional nested section under <paramref name="sectionKey"/> that groups the path overrides (e.g. <c>"myapp"</c> with
 		/// <c>"paths"</c> maps to <c>myapp:paths:dataRoot</c>). When <c>null</c> or empty, overrides are read directly under
-		/// <paramref name="sectionKey"/>. This nesting applies only to the folder overrides; <c>userMode</c> is always read from <c>{sectionKey}:userMode</c>.
+		/// <paramref name="sectionKey"/>.
 		/// </param>
 		/// <param name="commandlineArgs">The command-line arguments passed to the application (i.e. <c>args</c> from <c>Main</c>).</param>
 		public ApplicationPath(string[] subFolders, string sectionKey, string? subSectionKey, string[] commandlineArgs)
