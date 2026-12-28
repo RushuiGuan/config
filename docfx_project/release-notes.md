@@ -1,6 +1,6 @@
 # Release Notes
 
-## Version 8.0.5
+## Version 8.1.0
 
 ### Changes
 * `ApplicationPath` no longer reads the `{sectionKey}:userMode` setting from the environment or the command line. The mode comes only from `install.json` beside the binaries, e.g. `{ "userMode": true }`, and is system mode without it. **An application that relies on the setting moves to the machine-wide folders without an error**, so write the file before upgrading. See [Application Path](articles/application-path.md).
